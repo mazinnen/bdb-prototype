@@ -538,6 +538,10 @@ function cardHTML(c, seat, zone, opts = {}) {
   const data = `data-uid="${esc(c.uid)}" data-seat="${seat}" data-zone="${zone}"`;
   const drag = canEdit(seat) && !opts.nodrag ? ' draggable="true"' : '';
   if (hidden) return `<div class="card back${rest}${sel}" ${data}${drag} title="裏向き"></div>`;
+  if (c.faceDown && !opts.full) {
+    const own = canEdit(seat) && c.img ? ` data-zoom="${esc(safeUrl(c.img))}"` : '';
+    return `<div class="card back fd${rest}${sel}" ${data}${drag}${own} title="裏向き：${esc(c.name)}"><span class="fdmark">裏</span></div>`;
+  }
   const isTerr = zone === 'territory' && isTerrCard(c);
   const open = isTerr && S.sides[seat]?.territoryOpen;
   const img = safeUrl(open && c.img2 ? c.img2 : c.img);
@@ -571,6 +575,8 @@ function sideHTML(seat, pos) {
     return `<div class="lifebox ${cls}" data-pile="${key}" data-seat="${seat}"><span class="lname">${nm}</span><div class="lstack">${stack}</div><span class="lcnt">${n}</span></div>`;
   };
   const energyStand = z.energy.filter((c) => !c.rest).length;
+  const energyFd = z.energy.filter((c) => c.faceDown).length;
+  const magiaBtn = canEdit(seat) && z.energy.length ? ` <button class="mini" data-act="magia" data-seat="${seat}" title="エナジーを選んで裏向きにする（マギアのコストなど）">裏向きにする…</button>` : '';
   return `
   <div class="side ${pos}" data-seat="${seat}">
     <div class="zone z-life" data-dropzone="lifeY" data-seat="${seat}">${zoneHead('ライフ', `計${z.lifeY.length + z.lifeR.length}`)}
@@ -581,7 +587,7 @@ function sideHTML(seat, pos) {
       <div class="pile" data-pile="deck" data-seat="${seat}">${deckTop}<span class="cnt">${z.deck.length}枚</span></div></div>
     <div class="zone z-terr" data-dropzone="territory" data-seat="${seat}">${zoneHead('テリトリー', side.territoryOpen ? '<b style="color:var(--warn)">開放中</b>' : '')}
       <div class="cards terr-row">${terrHTML(side, seat)}</div></div>
-    <div class="zone z-energy" data-dropzone="energy" data-seat="${seat}">${zoneHead('エナジー', `スタンド ${energyStand}/${z.energy.length}`)}
+    <div class="zone z-energy" data-dropzone="energy" data-seat="${seat}">${zoneHead('エナジー', `スタンド ${energyStand}/${z.energy.length}${energyFd ? `・裏向き ${energyFd}` : ''}${magiaBtn}`)}
       <div class="cards">${z.energy.map((c) => cardHTML(c, seat, 'energy')).join('')}</div></div>
     <div class="zone z-drop" data-dropzone="drop" data-seat="${seat}">${zoneHead('ドロップ')}
       <div class="pile" data-pile="drop" data-seat="${seat}">${dropTop}<span class="cnt">${z.drop.length}枚</span></div></div>
@@ -744,6 +750,14 @@ function renderModal() {
         <div class="acts" style="justify-content:space-between">
           <span><button data-act="lk-all" data-v="top">全部 上へ</button> <button data-act="lk-all" data-v="bottom">全部 下へ</button> <button data-act="lk-shuffle">山札に戻してシャッフル</button></span>
           <button class="primary" data-act="lk-done">${L.length ? `決定（上に${nt}枚・下に${L.length - nt}枚）` : '閉じる'}</button></div></div>`;
+      break;
+    }
+    case 'flip': {
+      const E = side.zones.energy;
+      h = `<div class="modal wide"><h2>${esc(side.name)}：エナジーを裏向きにする</h2>
+        <p class="muted">クリックで裏向き／表向きを切り替えます（マギアのコストなど）。レスト／スタンドはそのままです。</p>
+        <div class="cards midcards flipgrid">${E.map((c) => `<div class="flipitem${c.faceDown ? ' on' : ''}" data-act="flip-toggle" data-uid="${esc(c.uid)}">${cardHTML({ ...c, faceDown: false }, m.seat, 'energy', { nodrag: true, full: true })}<span>${c.faceDown ? '裏向き' : '表向き'}${c.rest ? '・レスト' : ''}</span></div>`).join('')}</div>
+        <div class="acts"><span class="muted" style="margin-right:auto">裏向き：${E.filter((c) => c.faceDown).length}枚（今回 ${m.n >= 0 ? '+' : ''}${m.n}）</span><button class="primary" data-act="close">完了</button></div></div>`;
       break;
     }
     case 'damage': {
@@ -1046,7 +1060,8 @@ function helpHTML() {
   <p><b>2. ゲーム準備</b>：シャッフル→5枚ドロー→引き直し選択→ライフ10枚（イエロー5・レッド5）とエナジー2枚を自動で配置。</p>
   <p><b>3. 開始</b>：先攻・後攻を選ぶと、ターン開始時に「全てスタンド→ドロー（先攻1ターン目はなし）」を自動で行い、メインフェイズになります。</p>
   <p><b>カード操作</b>：カードをクリック → メニューから移動・レスト・ダメージ・パワー修正など。ドラッグ＆ドロップでも移動できます（山札に落とすと一番上）。
-  エナジーをクリックするとすぐレスト／スタンドが切り替わります（Shift+クリックでメニュー）。</p>
+  エナジーをクリックするとすぐレスト／スタンドが切り替わります（右クリックまたはShift+クリックでメニュー）。
+  エナジー欄の「裏向きにする…」で、マギアのコストなどのためにエナジーを裏向きにできます。</p>
   <p><b>山札・ドロップ・ライフ</b>：クリックでメニュー（ドロー、上からN枚見る、山札を探す、シャッフルなど）。</p>
   <p><b>上からN枚見る</b>：見たカードは山札から取り出して表示します。手札などへ移動したあと、残りを「上へ／下へ」と並び順を決めて戻します。</p>
   <p><b>テリトリーに置く・装備</b>：手札のコマンドは「コマンドとして使う（テリトリーに置く）」でテリトリーに重ねて置けます（右下の数字が枚数）。
@@ -1105,7 +1120,7 @@ function cardMenuItems(seat, uid) {
     items.push({ label: '破壊（ドロップへ）', fn: act(() => { const n = c.name; moveCard(seat, uid, 'drop', 'end', true); log(`${side.name}：「${n}」が破壊されドロップへ`); }) });
   }
   if (z === 'field' || z === 'energy') {
-    items.push({ label: c.faceDown ? '表向きにする' : '裏向きにする', fn: act(() => { c.faceDown = !c.faceDown; }) });
+    items.push({ label: c.faceDown ? '表向きにする' : z === 'energy' ? '裏向きにする（マギアのコスト）' : '裏向きにする', fn: act(() => { c.faceDown = !c.faceDown; log(`${side.name}：${ZONE_LABEL[z]}の「${c.name}」を${c.faceDown ? '裏向き' : '表向き'}にしました`); }) });
   }
   if (z === 'territory' && isTerrCard(c)) {
     items.push({ label: side.territoryOpen ? 'テリトリーを閉じる' : 'テリトリーを開放する', fn: act(() => { side.territoryOpen = !side.territoryOpen; log(`${side.name}：テリトリー「${c.name}」を${side.territoryOpen ? '開放！' : '閉じました'}`, side.territoryOpen ? 'sys' : ''); }) });
@@ -1275,6 +1290,12 @@ function handleAct(a, el) {
       log('対戦をリセットしました', 'sys'); commit(); break;
     case 'close': closeModal(); break;
     case 'pick-cancel': S.pick = null; render(); break;
+    case 'magia': snapshot(); openModal({ type: 'flip', seat: +el.dataset.seat, n: 0 }); break;
+    case 'flip-toggle': {
+      const m = S.modal; const sd = S.sides[m.seat]; const c = findCard(sd, el.dataset.uid)?.card; if (!c) break;
+      c.faceDown = !c.faceDown; m.n += c.faceDown ? 1 : -1;
+      log(`${sd.name}：エナジーの「${c.name}」を${c.faceDown ? '裏向き' : '表向き'}にしました`); commit(); break;
+    }
     case 'lk-pos': { const c = S.sides[S.modal.seat].zones.look[+el.dataset.i]; c.lookPos = c.lookPos === 'bottom' ? 'top' : 'bottom'; commit(); break; }
     case 'lk-move': { const L = S.sides[S.modal.seat].zones.look; const i = +el.dataset.i, j = i + +el.dataset.d; if (j >= 0 && j < L.length) { [L[i], L[j]] = [L[j], L[i]]; commit(); } break; }
     case 'lk-all': S.sides[S.modal.seat].zones.look.forEach((c) => (c.lookPos = el.dataset.v)); commit(); break;
@@ -1369,6 +1390,16 @@ function init() {
   document.addEventListener('dragstart', hideZoom);
   buildDB();
   document.addEventListener('click', onBoardClick);
+  document.addEventListener('contextmenu', (e) => {
+    const ce = e.target.closest('.card[data-uid]');
+    if (!ce || ce.closest('.deckmodal') || ce.closest('.pile') || ce.closest('.lifebox')) return;
+    const seat = +ce.dataset.seat; if (!canEdit(seat)) return;
+    if (S.modal && !['list', 'look'].includes(S.modal.type)) return;
+    e.preventDefault(); hideZoom();
+    const items = cardMenuItems(seat, ce.dataset.uid); const c = findCard(S.sides[seat], ce.dataset.uid)?.card;
+    S.sel = { seat, uid: ce.dataset.uid }; S.preview = { seat, uid: ce.dataset.uid }; render();
+    if (items.length) openMenu(e.clientX + 4, e.clientY + 4, c?.name || 'カード', items);
+  });
   document.addEventListener('dragstart', onDragStart);
   document.addEventListener('dragover', onDragOver);
   document.addEventListener('drop', onDrop);

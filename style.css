@@ -239,3 +239,12 @@ main#app{flex:1;display:flex;min-height:0}
 
 .gwork{display:block;font-size:9px;color:#9fb3c8;margin-top:1px}
 .gname{height:3.4em}
+
+/* 裏向き（自分側） */
+.card.back.fd .fdmark{position:absolute;left:3px;top:3px;z-index:1;background:#000a;color:#fff;font-size:10px;border-radius:4px;padding:0 4px}
+button.mini{padding:0 6px;font-size:11px;margin-left:6px}
+.flipgrid{justify-content:center;gap:10px}
+.flipitem{display:flex;flex-direction:column;align-items:center;gap:4px;padding:5px;border:2px solid var(--line);border-radius:8px;cursor:pointer;font-size:12px}
+.flipitem.on{border-color:#a48cff;background:#2c1f52}
+.flipitem.on .card{filter:brightness(.55)}
+.flipitem .card{pointer-events:none}
