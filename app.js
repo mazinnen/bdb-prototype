@@ -130,6 +130,8 @@ function checkDeck(p) {
   res.push([b === 12, `バースト ${b}枚（ちょうど12枚）`]);
   res.push([s <= 12, `ショット ${s}枚（12枚まで）`]);
   res.push([!!p.territory, p.territory ? `テリトリー：${p.territory.name}` : 'テリトリーが未登録（T: 名前）']);
+  const sets = [...new Set([...p.cards, p.territory].filter((c) => c && c.set).map((c) => c.set))];
+  if (sets.length > 1) res.push([false, `別の作品のカードが混ざっています：${sets.map((id) => DB.sets.find((x) => x.id === id)?.name || id).join('／')}`]);
   const byName = {};
   p.cards.forEach((c) => (byName[c.name] = (byName[c.name] || 0) + 1));
   const over = Object.entries(byName).filter(([, n]) => n > 4);
@@ -686,7 +688,7 @@ function renderPreview() {
   <dt>コスト</dt><dd>${c.cost ?? '-'}</dd><dt>パワー</dt><dd>${c.power != null ? `${c.power}${c.pmod ? ` → ${c.power + c.pmod}` : ''}` : '-'}${c.dmg ? `（ダメージ${c.dmg}）` : ''}</dd>
   <dt>ヒット</dt><dd>${c.hit ?? '-'}</dd><dt>トリガー</dt><dd>${trig}</dd>
   ${c.costText ? `<dt>コスト詳細</dt><dd>${esc(c.costText)}</dd>` : ''}${c.attr ? `<dt>属性</dt><dd>${esc(c.attr)}</dd>` : ''}
-  ${c.titles ? `<dt>称号</dt><dd>${esc(c.titles)}</dd>` : ''}${c.abil ? `<dt>アイコン</dt><dd>${esc(c.abil)}</dd>` : ''}
+  ${c.work ? `<dt>収録作品</dt><dd>${esc(c.work)}</dd>` : ''}${c.titles ? `<dt>称号</dt><dd>${esc(c.titles)}</dd>` : ''}${c.abil ? `<dt>アイコン</dt><dd>${esc(c.abil)}</dd>` : ''}
   <dt>場所</dt><dd>${esc(side.name)}の${ZONE_LABEL[f.zone]}</dd>
   ${c.memo ? `<dt>メモ</dt><dd>${esc(c.memo)}</dd>` : ''}</dl>`;
 }
@@ -796,7 +798,7 @@ const IMG_PFX = 'https://storage.googleapis.com/prd-buildivide-static-7c153c/upl
 const DB = { byVid: new Map(), groups: [], sets: [], titles: [] };
 function buildDB() {
   for (const set of window.BDB_SETS || []) {
-    DB.sets.push({ id: set.id, name: set.name });
+    DB.sets.push({ id: set.id, name: set.name, works: set.works || null });
     for (const c of set.cards) {
       const g = { ...c, set: set.id, setName: set.name, gi: DB.groups.length };
       DB.groups.push(g);
@@ -815,6 +817,7 @@ function defFromVid(vid) {
     name: g.name, type: g.type, trig: g.trig, color: g.color, cost: g.cost, power: g.power, hit: g.hit,
     img: terr ? imgUrl(v[2], 'territory_image_path') : imgUrl(v[2]), img2: terr ? imgUrl(v[2]) : '',
     memo: '', attr: g.attr, titles: g.titles.join('/'), abil: g.abil.join('/'), costText: g.costText, rar: v[1], vid,
+    set: g.set, work: g.src ? (DB.sets.find((x) => x.id === g.set)?.works?.[g.src] || '') : '',
   };
 }
 const TYPE_ORDER = { テリトリー: 0, エース: 1, ユニット: 2, コマンド: 3 };
@@ -872,7 +875,8 @@ function deckArt(m, g) {
 }
 function filteredGroups(f) {
   const q = (f.q || '').trim();
-  return DB.groups.filter((g) => (!f.set || g.set === f.set) && (!f.type || g.type === f.type)
+  const [fs, fw] = (f.set || '').split(':');
+  return DB.groups.filter((g) => (!fs || g.set === fs) && (!fw || g.src === fw) && (!f.type || g.type === f.type)
     && (!f.color || g.color === f.color) && (!f.trig || (f.trig === 'none' ? !g.trig : g.trig === f.trig))
     && (!f.title || g.titles.includes(f.title)) && (!q || g.name.includes(q)));
 }
@@ -895,7 +899,7 @@ function gridHTML(m) {
       <div class="gbar"><button data-act="dg-sub" data-g="${g.gi}" ${n ? '' : 'disabled'}>−</button>
       ${g.v.length > 1 ? `<button data-act="dg-art" data-g="${g.gi}" title="絵柄を切り替え（${esc(v[1])}）">絵${g.v.indexOf(v) + 1}/${g.v.length}</button>` : '<span></span>'}
       <button data-act="dg-add" data-g="${g.gi}">＋</button></div>
-      <div class="gname">${esc(g.name)}</div></div>`;
+      <div class="gname">${esc(g.name)}${g.src ? `<span class="gwork">${esc(DB.sets.find((x) => x.id === g.set)?.works?.[g.src] || '')}</span>` : ''}</div></div>`;
   }).join('');
 }
 function deckListHTML(m) {
@@ -951,7 +955,8 @@ function deckModalHTML(m) {
   <div class="deck-body">
     <div class="deck-search">
       <div class="filters">
-        <select id="df-set"><option value="">全作品</option>${DB.sets.map((s) => opt(s.id, s.name, f.set)).join('')}</select>
+        <select id="df-set"><option value="">全作品</option>${DB.sets.map((s) => opt(s.id, s.name + (s.works ? '（すべて）' : ''), f.set)
+          + (s.works ? Object.entries(s.works).map(([k, w]) => opt(`${s.id}:${k}`, `　└ ${w}`, f.set)).join('') : '')).join('')}</select>
         <select id="df-title"><option value="">称号：すべて</option>${DB.titles.map((t) => opt(t, t, f.title)).join('')}</select>
         <input id="df-q" placeholder="カード名で検索" value="${esc(f.q)}">
       </div>

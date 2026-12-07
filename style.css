@@ -236,3 +236,6 @@ main#app{flex:1;display:flex;min-height:0}
 .lookbar button{padding:2px 8px;font-size:12px}
 .pos-top{background:#2b6cb8}
 .pos-bot{background:#a3622a}
+
+.gwork{display:block;font-size:9px;color:#9fb3c8;margin-top:1px}
+.gname{height:3.4em}
