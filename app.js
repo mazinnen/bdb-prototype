@@ -7,9 +7,9 @@
 // ---------- 定数 ----------
 const ZONE_LABEL = {
   deck: '山札', hand: '手札', field: 'フィールド', energy: 'エナジー', drop: 'ドロップ',
-  lifeY: 'ライフ(イエロー)', lifeR: 'ライフ(レッド)', territory: 'テリトリー', look: '確認中のカード', att: '装備',
+  lifeY: 'ライフ(イエロー)', lifeR: 'ライフ(レッド)', territory: 'テリトリー', look: '確認中のカード', att: '装備', removed: 'リムーブエリア',
 };
-const PUBLIC_ZONES = ['field', 'energy', 'drop', 'territory'];
+const PUBLIC_ZONES = ['field', 'energy', 'drop', 'territory', 'removed'];
 const HIDDEN_ZONES = ['deck', 'hand', 'lifeY', 'lifeR', 'look'];
 const PHASES = ['stand', 'draw', 'main', 'attack', 'end'];
 const PHASE_LABEL = { stand: 'スタンド', draw: 'ドロー', main: 'メイン', attack: 'アタック', end: 'エンド' };
@@ -44,7 +44,7 @@ T: サンプルテリトリー
 function newSide(name) {
   return {
     name, deckName: '', deckDef: null,
-    zones: { deck: [], hand: [], field: [], energy: [], drop: [], lifeY: [], lifeR: [], territory: [], look: [] },
+    zones: { deck: [], hand: [], field: [], energy: [], drop: [], lifeY: [], lifeR: [], territory: [], look: [], removed: [] },
     territoryOpen: false, myTurns: 0, energySet: 0, stage: 'none', lost: false,
   };
 }
@@ -167,7 +167,7 @@ function maskSide(side) {
     o.zones[z] = o.zones[z].map((c) => (z === 'hand' && c.revealed ? c : { uid: c.uid, hidden: true }));
   }
   for (const z of PUBLIC_ZONES) {
-    o.zones[z] = o.zones[z].map((c) => (c.faceDown ? { uid: c.uid, hidden: true, faceDown: true, rest: c.rest } : c));
+    o.zones[z] = (o.zones[z] || []).map((c) => (c.faceDown ? { uid: c.uid, hidden: true, faceDown: true, rest: c.rest } : c));
   }
   return o;
 }
@@ -398,7 +398,7 @@ function drawCards(seat, n = 1, why = '') {
   log(`${side.name}：${why}${n}枚ドロー（山札 残り${side.zones.deck.length}）`);
 }
 function resetZones(side) {
-  side.zones = { deck: [], hand: [], field: [], energy: [], drop: [], lifeY: [], lifeR: [], territory: [], look: [] };
+  side.zones = { deck: [], hand: [], field: [], energy: [], drop: [], lifeY: [], lifeR: [], territory: [], look: [], removed: [] };
   side.territoryOpen = false; side.myTurns = 0; side.energySet = 0; side.stage = 'none'; side.lost = false;
 }
 function useDeck(seat, deck) {
@@ -492,7 +492,10 @@ function doEndPhase() {
 }
 function passTurn() {
   const seat = S.game.turnPlayer;
-  S.game.turnPlayer = other(seat); S.game.turn++; S.game.phase = 'stand';
+  const extra = S.game.extraNext === seat;
+  S.game.extraNext = null;
+  S.game.turnPlayer = extra ? seat : other(seat); S.game.turn++; S.game.phase = 'stand';
+  if (extra) log(`${seatName(seat)}：エクストラターン！ もう一度 ${seatName(seat)} のターンです`, 'sys');
   closeModal();
   sendGame();
   maybeAutoStart();
@@ -569,6 +572,8 @@ function sideHTML(seat, pos) {
   const side = S.sides[seat]; const z = side.zones;
   const deckTop = z.deck.length ? cardHTML(z.deck[0], seat, 'deck', { back: true }) : '<div class="empty-slot"></div>';
   const dropTop = z.drop.length ? cardHTML(z.drop[z.drop.length - 1], seat, 'drop', { nodrag: false }) : '<div class="empty-slot"></div>';
+  const rem = z.removed || [];
+  const remTop = rem.length ? cardHTML(rem[rem.length - 1], seat, 'removed', { nodrag: false }) : '<div class="empty-slot"></div>';
   const lifeBox = (key, cls, nm) => {
     const arr = z[key]; const n = arr.length;
     const stack = arr.slice(0, Math.min(n, 5)).map((c, i) => `<div class="card back" style="left:${i * 2}px;top:${i * 2}px" data-pile="${key}" data-seat="${seat}"></div>`).join('');
@@ -589,8 +594,9 @@ function sideHTML(seat, pos) {
       <div class="cards terr-row">${terrHTML(side, seat)}</div></div>
     <div class="zone z-energy" data-dropzone="energy" data-seat="${seat}">${zoneHead('エナジー', `スタンド ${energyStand}/${z.energy.length}${energyFd ? `・裏向き ${energyFd}` : ''}${magiaBtn}`)}
       <div class="cards">${z.energy.map((c) => cardHTML(c, seat, 'energy')).join('')}</div></div>
-    <div class="zone z-drop" data-dropzone="drop" data-seat="${seat}">${zoneHead('ドロップ')}
-      <div class="pile" data-pile="drop" data-seat="${seat}">${dropTop}<span class="cnt">${z.drop.length}枚</span></div></div>
+    <div class="zone z-drop" data-dropzone="drop" data-seat="${seat}">${zoneHead('ドロップ', 'リムーブ')}
+      <div class="piles2"><div class="pile" data-pile="drop" data-seat="${seat}">${dropTop}<span class="cnt">${z.drop.length}枚</span></div>
+      <div class="pile rempile" data-pile="removed" data-dropzone="removed" data-seat="${seat}" title="リムーブエリア">${remTop}<span class="cnt">${rem.length}枚</span></div></div></div>
   </div>`;
 }
 function unitHTML(c, seat) {
@@ -636,6 +642,8 @@ function centerHTML() {
   } else {
     if (myTurn && g.phase === 'main') b.push(`<button class="primary" data-act="phase-attack">アタックフェイズへ</button>`);
     if (myTurn && (g.phase === 'main' || g.phase === 'attack')) b.push(`<button data-act="phase-end">ターン終了</button>`);
+    if (myTurn) b.push(`<button data-act="extra" class="${g.extraNext === seat ? 'on-extra' : ''}" title="このターンの終了後に、もう一度自分のターンを行います">${g.extraNext === seat ? '★エクストラターン予約中（解除）' : 'エクストラターンを得る'}</button>`);
+    else if (g.extraNext != null && g.extraNext === g.turnPlayer) b.push(`<span class="badge">${esc(seatName(g.turnPlayer))}：エクストラターン予約中</span>`);
   }
   b.push(`<button data-act="draw">1枚ドロー</button>`);
   b.push(`<button data-act="damage">ダメージを受ける</button>`);
@@ -726,7 +734,7 @@ function renderModal() {
     case 'list': {
       const arr = m.zone === 'territory' ? side.zones.territory.filter((c) => !isTerrCard(c)) : side.zones[m.zone];
       const list = m.limit ? arr.slice(0, m.limit) : arr;
-      const order = m.zone === 'drop' ? [...list].reverse() : list;
+      const order = m.zone === 'drop' || m.zone === 'removed' ? [...list].reverse() : list;
       h = `<div class="modal"><h2>${esc(side.name)}の${m.zone === 'territory' ? 'テリトリーに置かれたカード' : ZONE_LABEL[m.zone]}${m.limit ? `（上から${m.limit}枚）` : `（${arr.length}枚）`}</h2>
         ${m.zone === 'territory' ? '<p class="muted">カードをクリック →「ユニットに装備する」でフィールドのユニットに装備できます。盤面でカードをユニットにドラッグしても装備できます。</p>' : m.zone === 'drop' ? '<p class="muted">新しい順に表示。</p>' : m.zone === 'deck' ? '<p class="muted">左が山札の上。カードをクリックすると移動できます。</p>' : ''}
         <div class="cards midcards">${order.map((c) => cardHTML(c, m.seat, m.zone, { nodrag: true, full: true })).join('') || '<span class="muted">カードがありません</span>'}</div>
@@ -1068,6 +1076,8 @@ function helpHTML() {
   置いたカードはクリックで一覧 → 「ユニットに装備する」→ 装備先のユニットをクリック。テリトリーのカードをユニットにドラッグしても装備できます（他のゾーンからはAlt+ドラッグ）。
   装備したユニットがフィールドを離れると、装備カードはドロップへ置かれます。</p>
   <p><b>ダメージを受ける</b>：ヒット数を選ぶと、ライフをイエローの上から1枚ずつめくってドロップへ。バーストなら追加1ダメージ、ショットならプレイするか選べます。ライフ0でダメージを受けると敗北表示。</p>
+  <p><b>リムーブエリア</b>：ドロップの右隣。カードのメニューから「リムーブ（表向き／裏向き）」、またはドラッグで置けます。クリックで一覧。</p>
+  <p><b>エクストラターン</b>：自分のターン中に「エクストラターンを得る」を押しておくと、ターン終了後にもう一度自分のターンになります（スタンド・ドローも通常どおり）。</p>
   <p><b>ターン終了</b>：エンドフェイズでダメージ・パワー修正を解除し、手札6枚以上なら5枚まで捨てる画面が出ます。</p>
   <p><b>一人回し</b>：P1・P2 両方を自分で操作します。「操作側 切替」で画面の上下が入れ替わります。</p>
   <p><b>オンライン</b>：「ルームを作る」→招待リンクを相手に送る → 相手が開くとつながります。それぞれ自分の盤面だけを操作し、相手の手札・山札・ライフの中身は送られません。
@@ -1119,7 +1129,7 @@ function cardMenuItems(seat, uid) {
     } });
     items.push({ label: '破壊（ドロップへ）', fn: act(() => { const n = c.name; moveCard(seat, uid, 'drop', 'end', true); log(`${side.name}：「${n}」が破壊されドロップへ`); }) });
   }
-  if (z === 'field' || z === 'energy') {
+  if (z === 'field' || z === 'energy' || z === 'removed') {
     items.push({ label: c.faceDown ? '表向きにする' : z === 'energy' ? '裏向きにする（マギアのコスト）' : '裏向きにする', fn: act(() => { c.faceDown = !c.faceDown; log(`${side.name}：${ZONE_LABEL[z]}の「${c.name}」を${c.faceDown ? '裏向き' : '表向き'}にしました`); }) });
   }
   if (z === 'territory' && isTerrCard(c)) {
@@ -1131,8 +1141,11 @@ function cardMenuItems(seat, uid) {
     if (others.length) items.push({ label: z === 'att' ? '別のユニットに付け替える…' : 'ユニットに装備する…', fn: () => startPick(seat, uid) });
   }
   items.push('-');
-  const dests = [['hand', '手札へ'], ['field', z === 'att' ? '装備を外してフィールドへ' : 'フィールドへ'], ['energy', 'エナジーへ'], ['drop', 'ドロップへ'], ['territory', 'テリトリーに置く']].filter(([k]) => k !== z);
-  dests.forEach(([k, l]) => items.push({ label: l, fn: mv(k) }));
+  const dests = [['hand', '手札へ'], ['field', z === 'att' ? '装備を外してフィールドへ' : 'フィールドへ'], ['energy', 'エナジーへ'], ['drop', 'ドロップへ'], ['removed', 'リムーブ（表向き）'], ['territory', 'テリトリーに置く']].filter(([k]) => k !== z);
+  if (z !== 'removed') dests.push(['removed-fd', 'リムーブ（裏向き）']);
+  dests.forEach(([k, l]) => items.push({ label: l, fn: k === 'removed-fd'
+    ? act(() => { const n = c.name; const mc = moveCard(seat, uid, 'removed', 'end', true); mc.faceDown = true; log(`${side.name}：${['hand', 'deck', 'lifeY', 'lifeR', 'look'].includes(z) ? '1枚' : `「${n}」`}を${ZONE_LABEL[z]}から裏向きでリムーブ`); })
+    : mv(k) }));
   items.push([{ label: '山札の上', fn: mv('deck', 'top') }, { label: '山札の下', fn: mv('deck', 'end') }]);
   items.push([{ label: 'ライフ(黄)上', fn: mv('lifeY', 'top') }, { label: 'ライフ(赤)上', fn: mv('lifeR', 'top') }]);
   return items;
@@ -1155,6 +1168,12 @@ function pileMenuItems(seat, pile) {
     items.push({ label: '上から1枚ライフ(黄)へ', fn: act(() => { if (z.deck[0]) moveCard(seat, z.deck[0].uid, 'lifeY', 'top'); }) });
   } else if (pile === 'drop') {
     items.push({ label: `一覧を見る（${z.drop.length}枚）`, fn: () => openModal({ type: 'list', seat, zone: 'drop' }) });
+  } else if (pile === 'removed') {
+    items.push({ label: `リムーブエリアの一覧（${(z.removed || []).length}枚）`, fn: () => openModal({ type: 'list', seat, zone: 'removed' }) });
+    if (editable && z.deck[0]) {
+      items.push({ label: '山札の上から1枚をリムーブ（表向き）', fn: act(() => moveCard(seat, z.deck[0].uid, 'removed')) });
+      items.push({ label: '山札の上から1枚をリムーブ（裏向き）', fn: act(() => { const c = moveCard(seat, z.deck[0].uid, 'removed', 'end', true); c.faceDown = true; log(`${side.name}：山札の上から1枚を裏向きでリムーブ`); }) });
+    }
   } else if (pile === 'lifeY' || pile === 'lifeR') {
     if (!editable) return [];
     items.push({ label: 'ダメージを受ける…', fn: () => openModal({ type: 'damage-ask', seat }) });
@@ -1217,7 +1236,7 @@ function onBoardClick(e) {
   const pile = t.closest('[data-pile]');
   if (pile) {
     const seat = +pile.dataset.seat; const p = pile.dataset.pile;
-    if (p === 'drop') { const d = S.sides[seat].zones.drop; if (d.length) S.preview = { seat, uid: d[d.length - 1].uid }; renderPreview(); }
+    if (p === 'drop' || p === 'removed') { const d = S.sides[seat].zones[p] || []; if (d.length) S.preview = { seat, uid: d[d.length - 1].uid }; renderPreview(); }
     if (p === 'terrx') { openModal({ type: 'list', seat, zone: 'territory' }); return; }
     const items = pileMenuItems(seat, p);
     if (items.length) openMenu(e.clientX + 4, e.clientY + 4, `${S.sides[seat].name}の${ZONE_LABEL[p]}`, items);
@@ -1290,6 +1309,12 @@ function handleAct(a, el) {
       log('対戦をリセットしました', 'sys'); commit(); break;
     case 'close': closeModal(); break;
     case 'pick-cancel': S.pick = null; render(); break;
+    case 'extra': {
+      const tp = S.game.turnPlayer; if (!canEdit(tp)) break;
+      snapshot(); S.game.extraNext = S.game.extraNext === tp ? null : tp;
+      log(S.game.extraNext === tp ? `${seatName(tp)}：このターンの後にエクストラターンを得ます` : `${seatName(tp)}：エクストラターンの予約を取り消しました`, 'sys');
+      sendGame(); commit(); break;
+    }
     case 'magia': snapshot(); openModal({ type: 'flip', seat: +el.dataset.seat, n: 0 }); break;
     case 'flip-toggle': {
       const m = S.modal; const sd = S.sides[m.seat]; const c = findCard(sd, el.dataset.uid)?.card; if (!c) break;

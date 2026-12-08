@@ -44,7 +44,7 @@ main#app{flex:1;display:flex;min-height:0}
 #chat-form input{flex:1;min-width:0}
 
 /* sides */
-.side{display:grid;grid-template-columns:150px 1fr calc(var(--cw) + 30px);gap:6px}
+.side{display:grid;grid-template-columns:150px 1fr calc(var(--cw) * 2 + 34px);gap:6px}
 .side.me{grid-template-areas:"life field deck" "terr energy drop"}
 .side.opp{grid-template-areas:"terr energy drop" "life field deck"}
 .zone{background:var(--zone);border:1px solid var(--line);border-radius:8px;padding:3px 4px;position:relative;min-height:calc(var(--ch) + 20px)}
@@ -248,3 +248,13 @@ button.mini{padding:0 6px;font-size:11px;margin-left:6px}
 .flipitem.on{border-color:#a48cff;background:#2c1f52}
 .flipitem.on .card{filter:brightness(.55)}
 .flipitem .card{pointer-events:none}
+
+/* リムーブエリア */
+.piles2{display:flex;gap:6px;justify-content:center}
+.rempile .empty-slot{border-color:#7a5a9a}
+.rempile .cnt{color:#c8b0ff}
+.z-drop .zl span:last-child{color:#c8b0ff;margin-right:calc(var(--cw) / 2 - 18px)}
+.z-drop .zl span:first-child{margin-left:calc(var(--cw) / 2 - 18px)}
+.pile.drag-over{outline:2px dashed var(--accent)}
+/* エクストラターン */
+button.on-extra{background:#7a5a10;border-color:var(--warn)}
